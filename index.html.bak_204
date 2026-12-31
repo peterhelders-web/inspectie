@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Inspectie">
+<meta name="theme-color" content="#1F2A44">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Inspectie bussen</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font:17px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#F3F5F9;color:#1F2937;padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:#1F2A44;color:#fff;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;display:flex;align-items:center;gap:10px}
+header h1{font-size:20px;margin:0;flex:1}header small{opacity:.92;font-size:14px;font-weight:400}
+button{font:inherit;border:0;border-radius:12px;padding:12px 14px;background:#E5E8EF;color:#1F2937;min-height:48px}
+button.prim{background:#175CD3;color:#fff;font-weight:600}button.ok{background:#1E9E5A;color:#fff;font-weight:600}button.rood{background:#C0392B;color:#fff;font-weight:600}
+button.klein{min-height:44px;padding:6px 14px;font-size:16px}
+.wrap{padding:12px 14px}.kaart{background:#fff;border-radius:14px;padding:12px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.balk{height:10px;border-radius:5px;background:#D8DDE8;overflow:hidden}.balk i{display:block;height:100%;background:#1E9E5A}
+.rij{display:flex;gap:8px;align-items:center}.rij.wrapt{flex-wrap:wrap}.vol{flex:1}
+.bus{display:flex;align-items:center;gap:12px;padding:13px 12px;border-bottom:1px solid #EEF0F5;min-height:56px}.bus:last-child{border:0}
+.bus b{font-size:19px;min-width:92px}.bus span.c{color:#4B5563;font-size:15px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bus:after{content:'\203A';color:#9AA3B5;font-size:24px;margin-left:2px}
+.chip{border-radius:999px;padding:4px 10px;font-size:14px;font-weight:600;white-space:nowrap}
+.c-niet{background:#E5E8EF;color:#374151;min-width:78px;text-align:center}.c-bezig{background:#FEF0C7;color:#B54708;min-width:78px;text-align:center}.c-ok{background:#D1FADF;color:#067647;min-width:78px;text-align:center}.c-afwijking{background:#FEE4E2;color:#B42318;min-width:78px;text-align:center}.c-overgeslagen{background:#E5E8EF;color:#374151;min-width:78px;text-align:center}
+.groep{font-weight:700;color:#1F2A44;margin:16px 0 6px;font-size:16px;text-transform:uppercase;letter-spacing:.04em}
+.punt{margin-bottom:10px}.punt .l{margin-bottom:5px;color:#374151}.opt{display:flex;gap:8px}.opt button{flex:1;font-weight:600}
+.opt button{background:#DDE1EA;border:2px solid transparent}.opt button.g{background:#17874C;color:#fff;border-color:#0E5E34}.opt button.r{background:#B42318;color:#fff;border-color:#7A1810}
+textarea,input[type=text],select{width:100%;font:inherit;padding:10px;border:1px solid #C9CFDB;border-radius:10px;background:#fff}textarea{min-height:70px;resize:none}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.thumbs div{position:relative}.thumbs img{width:76px;height:76px;object-fit:cover;border-radius:8px;display:block}
+.thumbs button{position:absolute;right:-6px;top:-6px;min-height:28px;width:28px;padding:0;border-radius:14px;background:#C0392B;color:#fff}
+.voet{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #D8DDE8;padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;z-index:6}
+.voet button{flex:1;font-size:16px;padding:8px 6px}.voet .breed{flex:2.4}
+.melding{background:#FEF0C7;color:#7A4A00;border-radius:10px;padding:10px;margin-bottom:12px}.groen{background:#D1FADF;color:#067647}
+.kaartwrap{overflow:auto;border:1px solid #C9CFDB;border-radius:10px;background:#fff;-webkit-overflow-scrolling:touch}.kaartwrap svg{display:block;touch-action:manipulation}
+.mini{font-size:14px;color:#6B7280}.vol-rij{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #EEF0F5}.vol-rij b{flex:1}
+</style>
+</head>
+<body>
+<header id="kop"></header>
+<div id="app"></div>
+<div class="voet" id="voet" style="display:none"></div>
+<script src="config.js"></script>
+<script src="logica.js"></script>
+<script>
+(function () {
+'use strict';
+var L = window.InspectieLogica, CFG = window.CONFIG || { bussen: [], stelplaatsen: {}, panelen: { std: [], gel: [] }, titels: { std: [], gel: [] } };
+var INFO = {}; CFG.bussen.forEach(function (b) { INFO[b.plaat] = b; });
+var info = function (pl) { return INFO[pl] || { plaat: pl, elek: false, gelede: false }; };
+var LS = window.localStorage;
+function lees(k, d) { try { var v = LS.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+function bewaar(k, v) { try { LS.setItem(k, JSON.stringify(v)); } catch (e) { toonFout('Opslaan mislukt: ' + e.message); } }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function toonFout(t) { ui.fout = t; teken(); }
+
+/* ---------------- opslag voor foto's (IndexedDB) ---------------- */
+function idb() { return new Promise(function (res, rej) { var r = indexedDB.open('inspectie', 1); r.onupgradeneeded = function () { r.result.createObjectStore('fotos', { keyPath: 'id' }); }; r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; }); }
+function fotoPut(f) { return idb().then(function (db) { return new Promise(function (res, rej) { var t = db.transaction('fotos', 'readwrite'); t.objectStore('fotos').put(f); t.oncomplete = res; t.onerror = function () { rej(t.error); }; }); }); }
+function fotoGet(id) { return idb().then(function (db) { return new Promise(function (res, rej) { var q = db.transaction('fotos').objectStore('fotos').get(id); q.onsuccess = function () { res(q.result); }; q.onerror = function () { rej(q.error); }; }); }); }
+function fotoDel(id) { return idb().then(function (db) { return new Promise(function (res) { var t = db.transaction('fotos', 'readwrite'); t.objectStore('fotos').delete(id); t.oncomplete = res; t.onerror = res; }); }); }
+function fotosWis() { return idb().then(function (db) { return new Promise(function (res) { var t = db.transaction('fotos', 'readwrite'); t.objectStore('fotos').clear(); t.oncomplete = res; t.onerror = res; }); }); }
+function verklein(file, max, q) {
+  return new Promise(function (res, rej) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      var w = img.naturalWidth, h = img.naturalHeight, s = Math.min(1, max / Math.max(w, h)); w = Math.round(w * s); h = Math.round(h * s);
+      var c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url); res(c.toDataURL('image/jpeg', q));
+    };
+    img.onerror = function () { rej(new Error('De foto kon niet gelezen worden')); };
+    img.src = url;
+  });
+}
+
+/* ---------------- toestand ---------------- */
+var instel = lees('insp_instel', { stelplaats: Object.keys(CFG.stelplaatsen)[0] || 'Peer' });
+var volgordes = lees('insp_volgordes', {});
+var state = lees('insp_state', null);
+var ui = { zoom: 300, scherm: 'lijst', plaat: null, kaartBus: null, klaarBestand: null, klaarInfo: '', fout: '', foto: {}, bericht: '' };
+
+function stelplaatsNamen() { var n = Object.keys(CFG.stelplaatsen); Object.keys(volgordes).forEach(function (k) { if (n.indexOf(k) < 0) n.push(k); }); return n.length ? n : ['Peer']; }
+function bekend() { return CFG.bussen.map(function (b) { return b.plaat; }); }
+function configVolgorde(naam) { var v = CFG.stelplaatsen[naam]; return v ? v : bekend(); }
+function volgorde() {
+  var m = L.voegVolgordeSamen(volgordes[instel.stelplaats], configVolgorde(instel.stelplaats), bekend());
+  volgordes[instel.stelplaats] = m; bewaar('insp_volgordes', volgordes); return m.volgorde;
+}
+function zorgState() {
+  if (!state) { state = L.nieuweInspectie(instel.stelplaats); bewaar('insp_state', state); }
+}
+function sla() { bewaar('insp_state', state); }
+function busState(pl) { zorgState(); if (!state.bussen[pl]) state.bussen[pl] = L.nieuweBus(pl); return state.bussen[pl]; }
+
+/* ---------------- tekenen ---------------- */
+function kop(titel, sub, terug) {
+  document.getElementById('kop').innerHTML = (terug ? '<button class="klein" data-a="terug">‹ Terug</button>' : '') + '<h1>' + esc(titel) + (sub ? '<br><small>' + esc(sub) + '</small>' : '') + '</h1>';
+}
+function voet(html) { var v = document.getElementById('voet'); v.style.display = html ? 'flex' : 'none'; v.innerHTML = html || ''; }
+function chip(s) { var t = { niet: 'te doen', bezig: 'bezig', ok: 'in orde', afwijking: 'afwijking', overgeslagen: 'overgeslagen' }[s]; return '<span class="chip c-' + s + '">' + t + '</span>'; }
+
+function teken() {
+  var app = document.getElementById('app'), h = '';
+  if (ui.fout) h += '<div class="wrap"><div class="melding">' + esc(ui.fout) + ' <button class="klein" data-a="foutweg">OK</button></div></div>';
+  var f = {
+    lijst: tekenLijst, bus: tekenBus, kaart: tekenKaart, volgorde: tekenVolgorde, verstuur: tekenVerstuur
+  }[ui.scherm];
+  app.innerHTML = h + f();
+  if (ui.scherm === 'bus') laadThumbs();
+}
+
+function tekenLijst() {
+  zorgState();
+  var vol = volgorde(), v = L.voortgang(state, vol, info), pct = v.totaal ? Math.round(100 * (v.klaar + v.overgeslagen) / v.totaal) : 0;
+  kop('Inspectie ' + L.datumNL(state.datum), instel.stelplaats + ' \u00b7 ' + v.klaar + ' van ' + v.totaal + ' klaar' + (v.afwijking ? ' \u00b7 ' + v.afwijking + ' met afwijking' : ''));
+  var h = '<div class="wrap">';
+  if (state.datum !== L.vandaagISO() && !state.verzonden) h += '<div class="melding">Deze inspectie is van ' + L.datumNL(state.datum) + ' en nog niet verstuurd.<div class="rij" style="margin-top:8px"><button class="prim klein" data-a="naarverstuur">Alsnog versturen</button><button class="klein" data-a="nieuwedag">Weggooien en nieuwe dag</button></div></div>';
+  h += '<div class="kaart"><div class="balk"><i style="width:' + pct + '%"></i></div>';
+  h += '<div class="rij wrapt" style="margin-top:10px"><select id="stelplaats" class="vol">' + stelplaatsNamen().map(function (n) { return '<option' + (n === instel.stelplaats ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>';
+  h += '<button class="klein" data-a="volgorde">Volgorde</button></div></div>';
+  h += '<div class="kaart" style="padding:0 4px">';
+  vol.forEach(function (pl, i) {
+    var s = L.status(state.bussen[pl], info(pl)), inf = info(pl);
+    h += '<div class="bus" data-a="open" data-p="' + esc(pl) + '"><b>' + esc(pl) + '</b><span class="c">' + (inf.elek ? 'elektrisch' : (inf.gelede ? 'gelede' : 'diesel')) + '</span>' + chip(s) + '</div>';
+  });
+  if (!vol.length) h += '<div class="wrap">Geen bussen in de lijst. Gebruik Volgorde om bussen toe te voegen.</div>';
+  h += '</div></div>';
+  voet('<button class="vol" data-a="nieuwedag">Nieuwe dag</button><button class="prim breed" data-a="naarverstuur">Verslag versturen</button>');
+  return h;
+}
+
+function volgendeOpen(pl, richting) {
+  var vol = volgorde(), i = vol.indexOf(pl);
+  return vol[i + richting] || null;
+}
+
+function foto_knop(soort) {
+  return '<button class="klein" data-a="foto" data-soort="' + soort + '">Foto maken</button>';
+}
+function thumbsVan(b, soorten) {
+  return '<div class="thumbs">' + (b.fotos || []).filter(function (f) { return soorten.indexOf(f.soort) >= 0; }).map(function (f) { return '<div><img data-foto="' + f.id + '" alt=""><button data-a="fotoweg" data-id="' + f.id + '">\u00d7</button></div>'; }).join('') + '</div>';
+}
+function tekenBus() {
+  var pl = ui.plaat, b = busState(pl), inf = info(pl), vol = volgorde(), i = vol.indexOf(pl), s = L.status(b, inf);
+  kop(pl, (inf.contract ? inf.contract + ' \u00b7 ' : '') + (i + 1) + ' van ' + vol.length + (inf.elek ? ' \u00b7 elektrisch' : inf.gelede ? ' \u00b7 gelede' : ''), true);
+  var h = '<div class="wrap">';
+  var groep = '';
+  L.puntenVoor(inf).forEach(function (p) {
+    if (p.groep !== groep) { groep = p.groep; h += '<div class="groep">' + esc(groep) + '</div>'; }
+    h += '<div class="punt"><div class="l">' + esc(p.label) + '</div><div class="opt">';
+    p.opties.forEach(function (o) {
+      var gekozen = b.punten[p.sleutel] === o[0], kl = gekozen ? (o[0] === p.ok ? 'g' : 'r') : '';
+      h += '<button class="' + kl + '" data-a="punt" data-k="' + p.sleutel + '" data-v="' + o[0] + '">' + (gekozen ? '\u2713 ' : '') + esc(o[1]) + '</button>';
+    });
+    h += '</div></div>';
+    if (p.sleutel === 'ext_schade' && b.punten.ext_schade === 'ja') {
+      h += '<div class="kaart"><div class="l"><b>Details van de schade</b></div>' + foto_knop('schade') + thumbsVan(b, ['schade']);
+      h += '<textarea id="schadeoms" placeholder="Wat is er beschadigd?">' + esc(b.schade.omschrijving) + '</textarea>';
+      h += '<div class="rij" style="margin-top:8px"><button class="prim vol" data-a="kaart">' + (b.schade.kruisen.length ? 'Locatie wijzigen (' + b.schade.kruisen.length + ')' : 'Locatie op de bus aanduiden') + '</button></div>';
+      if (b.schade.kruisen.length) h += '<div class="mini" style="margin-top:6px">' + esc(plaatsTekst(b.schade.kruisen, inf)) + '</div>';
+      h += '</div>';
+    }
+    if (p.sleutel === 'voorruit' && b.punten.voorruit && b.punten.voorruit !== 'ok') {
+      h += '<div class="kaart"><div class="l"><b>Waar in de voorruit?</b></div><div class="opt">';
+      L.ZONES.forEach(function (z) { h += '<button class="' + (b.voorruit_zone === z[0] ? 'r' : '') + '" data-a="zone" data-v="' + z[0] + '">' + esc(z[1]) + '</button>'; });
+      h += '</div>' + foto_knop('voorruit') + thumbsVan(b, ['voorruit']) + '</div>';
+    }
+  });
+  h += '<div class="groep">Opmerking</div><textarea id="opm" placeholder="Opmerking (je kan het dicteerknopje van het toetsenbord gebruiken)">' + esc(b.opmerking) + '</textarea>';
+  h += foto_knop('overig') + thumbsVan(b, ['overig']);
+  h += '<div class="rij" style="margin-top:14px"><button class="klein" data-a="overslaan">' + (b.overgeslagen ? 'Overslaan ongedaan maken' : 'Bus niet aanwezig / overslaan') + '</button></div>';
+  h += '<div class="mini" style="margin-top:10px">Status: ' + chip(s) + '</div></div>';
+  var vorige = volgendeOpen(pl, -1), volgende = volgendeOpen(pl, 1);
+  var kn = '<button data-a="naarbus" data-p="' + (vorige || '') + '"' + (vorige ? '' : ' disabled') + '>\u2039 Vorige</button>';
+  var afwijkt = L.afwijkend(b, inf);
+  kn += afwijkt ? '<button class="prim breed" data-a="klaar">Klaar \u2192 volgende</button>' : '<button class="ok breed" data-a="inorde">\u2713 In orde \u2192 volgende</button>';
+  kn += '<button data-a="lijst">Lijst</button>';
+  voet(kn);
+  return h;
+}
+function plaatsTekst(kruisen, inf) {
+  var pan = inf.gelede ? CFG.panelen.gel : CFG.panelen.std, namen = [];
+  kruisen.forEach(function (k) { var p = pan.filter(function (q) { return q.code === k[0]; })[0]; var n = p ? p.naam : k[0]; if (namen.indexOf(n) < 0) namen.push(n); });
+  return namen.join('; ');
+}
+function laadThumbs() {
+  var imgs = document.querySelectorAll('img[data-foto]');
+  Array.prototype.forEach.call(imgs, function (im) { fotoGet(im.getAttribute('data-foto')).then(function (f) { if (f) im.src = f.data; }); });
+}
+
+function tekenKaart() {
+  var pl = ui.plaat, b = busState(pl), inf = info(pl), pan = inf.gelede ? CFG.panelen.gel : CFG.panelen.std, tit = inf.gelede ? CFG.titels.gel : CFG.titels.std;
+  kop('Schadelocatie', pl + ' \u00b7 tik op een paneel, tik op een kruisje om het te wissen', true);
+  var maxx = 0, maxy = 0; pan.forEach(function (p) { maxx = Math.max(maxx, p.x1); maxy = Math.max(maxy, p.y1); }); maxx += 2; maxy += 2;
+  var s = '<svg id="kaartsvg" style="width:' + ui.zoom + '%" viewBox="0 0 ' + maxx + ' ' + maxy + '" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,Helvetica,Arial,sans-serif">';
+  var kleur = { raam: '#DCE9F7', onder: '#F1F3F5', dak: '#F8F9FA', spiegel: '#E9E4F5' }, met = {}; b.schade.kruisen.forEach(function (k) { met[k[0]] = 1; });
+  pan.forEach(function (p) {
+    s += '<rect x="' + p.x0 + '" y="' + p.y0 + '" width="' + (p.x1 - p.x0) + '" height="' + (p.y1 - p.y0) + '" fill="' + (met[p.code] ? '#FCDADA' : (kleur[p.soort] || '#F1F3F5')) + '" stroke="#7B8794" stroke-width="0.3"/>';
+    if (p.kort) s += '<text x="' + ((p.x0 + p.x1) / 2) + '" y="' + ((p.y0 + p.y1) / 2 + 0.9) + '" font-size="' + Math.min(2.8, (p.x1 - p.x0 - 0.8) / (p.kort.length * 0.6)).toFixed(2) + '" text-anchor="middle" fill="#374151" pointer-events="none">' + esc(p.kort) + '</text>';
+  });
+  tit.forEach(function (t) { s += '<text x="' + t[1] + '" y="' + t[2] + '" font-size="3" font-weight="bold" fill="#1F2A44" pointer-events="none">' + esc(t[0]) + '</text>'; });
+  b.schade.kruisen.forEach(function (k) {
+    var pos = L.positie(pan, k); if (!pos) return; var a = 1.6;
+    s += '<g stroke="#C00000" stroke-width="0.8" pointer-events="none"><line x1="' + (pos[0] - a) + '" y1="' + (pos[1] - a) + '" x2="' + (pos[0] + a) + '" y2="' + (pos[1] + a) + '"/><line x1="' + (pos[0] - a) + '" y1="' + (pos[1] + a) + '" x2="' + (pos[0] + a) + '" y2="' + (pos[1] - a) + '"/></g>';
+  });
+  s += '</svg>';
+  voet('<button data-a="zoommin" style="flex:.6">\u2212</button><button data-a="zoomplus" style="flex:.6">+</button><button class="rood" data-a="kaartwis">Wis</button><button class="prim breed" data-a="kaartklaar">Klaar</button>');
+  return '<div class="wrap"><div style="margin-bottom:6px;color:#374151;font-size:15px">Schuif het plaatje opzij en omhoog; gebruik + om in te zoomen en nauwkeuriger te tikken. Voorkant links, achterkant rechts.</div><div class="kaartwrap" style="max-height:62vh">' + s + '</div><div style="margin-top:10px;font-weight:600">' + esc(plaatsTekst(b.schade.kruisen, inf) || 'Nog niets aangeduid') + '</div></div>';
+}
+
+function tekenVolgorde() {
+  kop('Volgorde', instel.stelplaats + ' \u00b7 zo rij je langs de bussen', true);
+  var m = L.voegVolgordeSamen(volgordes[instel.stelplaats], configVolgorde(instel.stelplaats), bekend()), h = '<div class="wrap"><div class="kaart">';
+  m.volgorde.forEach(function (pl, i) {
+    h += '<div class="vol-rij"><b>' + (i + 1) + '. ' + esc(pl) + '</b><button class="klein" data-a="omhoog" data-p="' + esc(pl) + '"' + (i ? '' : ' disabled') + '>\u25B2</button><button class="klein" data-a="omlaag" data-p="' + esc(pl) + '"' + (i < m.volgorde.length - 1 ? '' : ' disabled') + '>\u25BC</button><button class="klein" data-a="verberg" data-p="' + esc(pl) + '">\u00d7</button></div>';
+  });
+  h += '</div>';
+  if (m.verborgen.length) h += '<div class="kaart"><div class="l">Niet in deze stelplaats:</div><div class="rij wrapt">' + m.verborgen.map(function (pl) { return '<button class="klein" data-a="toon" data-p="' + esc(pl) + '">+ ' + esc(pl) + '</button>'; }).join('') + '</div></div>';
+  h += '<div class="kaart"><div class="l">Nieuwe stelplaats (bv. vanaf juli 2027)</div><div class="rij"><input type="text" id="nieuwestel" placeholder="Naam van de stelplaats"><button class="klein prim" data-a="nieuwestel">Maak</button></div><div class="mini" style="margin-top:6px">Begint met dezelfde bussen; zet ze in de nieuwe volgorde. De volgorde gaat mee in het verslag en Busplanning onthoudt ze.</div></div></div>';
+  voet('<button class="prim" data-a="lijst">Klaar</button>');
+  return h;
+}
+
+function tekenVerstuur() {
+  zorgState(); kop('Verslag versturen', L.datumNL(state.datum) + ' \u00b7 ' + instel.stelplaats, true);
+  var vol = volgorde(), v = L.voortgang(state, vol, info), niet = vol.filter(function (p) { return L.status(state.bussen[p], info(p)) === 'niet' || L.status(state.bussen[p], info(p)) === 'bezig'; });
+  var h = '<div class="wrap"><div class="kaart"><b>' + v.klaar + '</b> bussen klaar, <b>' + v.afwijking + '</b> met afwijking, <b>' + v.overgeslagen + '</b> overgeslagen.';
+  if (niet.length) h += '<div class="melding" style="margin-top:10px">Nog niet (volledig) gedaan: ' + esc(niet.join(', ')) + '. Ze staan als "niet gedaan" in het verslag.</div>';
+  h += '</div>';
+  if (!ui.klaarBestand) h += '<button class="prim" style="width:100%" data-a="maakverslag">1. Verslag klaarmaken</button>';
+  else h += '<div class="kaart groen">' + esc(ui.klaarInfo) + '</div><button class="ok" style="width:100%;margin-bottom:10px" data-a="deel">2. Delen / bewaren in OneDrive</button><div class="mini">Kies in het deelmenu <b>Bewaar in Bestanden</b> en dan je OneDrive-map <b>Teyssen \u203a Inspecties</b>. Busplanning leest die map in.</div>';
+  if (state.verzonden) h += '<div class="kaart groen" style="margin-top:12px">Gemarkeerd als verstuurd.</div><button style="width:100%;margin-top:8px" data-a="nieuwedag">Nieuwe dag starten</button>';
+  h += '</div>'; voet('');
+  return h;
+}
+
+/* ---------------- acties ---------------- */
+function gaNaar(s, pl) { ui.scherm = s; if (pl !== undefined) ui.plaat = pl; window.scrollTo(0, 0); teken(); }
+function leesVelden() {
+  var b = ui.plaat && state && state.bussen[ui.plaat];
+  if (!b) return;
+  var o = document.getElementById('opm'); if (o) b.opmerking = o.value;
+  var sc = document.getElementById('schadeoms'); if (sc) b.schade.omschrijving = sc.value;
+  sla();
+}
+function naarBus(pl) { leesVelden(); if (!pl) return; var b = busState(pl); if (!b.tijd) b.tijd = L.tijdTekst(); sla(); gaNaar('bus', pl); }
+
+function maakVerslag() {
+  leesVelden();
+  var vol = volgorde(), ids = [];
+  vol.forEach(function (pl) { var b = state.bussen[pl]; if (b) (b.fotos || []).forEach(function (f) { ids.push(f.id); }); });
+  return Promise.all(ids.map(function (id) { return fotoGet(id); })).then(function (lijst) {
+    var data = {}; lijst.forEach(function (f) { if (f) data[f.id] = f.data; });
+    var r = L.maakRapport(state, vol, info, data, { inspecteur: CFG.inspecteur || '' }), tekst = JSON.stringify(r);
+    var d = new Date(), naam = 'inspectie_' + state.datum + '_' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2) + '.json';
+    ui.klaarBestand = new File([tekst], naam, { type: 'application/json' });
+    ui.klaarInfo = naam + ' \u00b7 ' + r.bussen.length + ' bussen, ' + Object.keys(r.fotos).length + ' foto\'s, ' + (tekst.length / 1048576).toFixed(1) + ' MB';
+    teken();
+  });
+}
+function deel() {
+  var f = ui.klaarBestand; if (!f) return;
+  var klaar = function () { state.verzonden = true; sla(); teken(); };
+  if (navigator.canShare && navigator.canShare({ files: [f] })) {
+    navigator.share({ files: [f], title: f.name }).then(klaar).catch(function (e) { if (e && e.name !== 'AbortError') downloadF(f, klaar); });
+  } else downloadF(f, klaar);
+}
+function downloadF(f, klaar) {
+  var u = URL.createObjectURL(f), a = document.createElement('a'); a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 2000); klaar();
+}
+function nieuweDag() {
+  if (state && !state.verzonden && Object.keys(state.bussen).length && !confirm('Deze inspectie is niet verstuurd. Toch weggooien?')) return;
+  fotosWis().then(function () { state = L.nieuweInspectie(instel.stelplaats); sla(); ui.klaarBestand = null; ui.klaarInfo = ''; gaNaar('lijst'); });
+}
+function kiesFoto(soort) {
+  var inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
+  inp.onchange = function () {
+    var file = inp.files && inp.files[0]; if (!file) return; var b = busState(ui.plaat);
+    if ((b.fotos || []).filter(function (f) { return f.soort === soort; }).length >= 3) { toonFout('Maximaal 3 foto\'s per onderdeel.'); return; }
+    leesVelden();
+    verklein(file, 1600, 0.8).then(function (dataUrl) { var id = L.uuid(); return fotoPut({ id: id, plaat: ui.plaat, soort: soort, data: dataUrl }).then(function () { b.fotos.push({ id: id, soort: soort }); sla(); teken(); }); }).catch(function (e) { toonFout(e.message); });
+  };
+  inp.click();
+}
+function verplaats(pl, d) {
+  var m = volgordes[instel.stelplaats], i = m.volgorde.indexOf(pl), j = i + d; if (i < 0 || j < 0 || j >= m.volgorde.length) return;
+  m.volgorde.splice(i, 1); m.volgorde.splice(j, 0, pl); bewaar('insp_volgordes', volgordes); teken();
+}
+
+document.addEventListener('click', function (e) {
+  var el = e.target.closest ? e.target.closest('[data-a]') : null; if (!el || el.disabled) return;
+  var a = el.getAttribute('data-a'), p = el.getAttribute('data-p');
+  if (a === 'open') naarBus(p);
+  else if (a === 'naarbus') naarBus(p);
+  else if (a === 'terug') { leesVelden(); gaNaar(ui.scherm === 'kaart' ? 'bus' : 'lijst'); }
+  else if (a === 'lijst') { leesVelden(); gaNaar('lijst'); }
+  else if (a === 'foutweg') { ui.fout = ''; teken(); }
+  else if (a === 'punt') {
+    var b = busState(ui.plaat), k = el.getAttribute('data-k'), v = el.getAttribute('data-v'); leesVelden(); b.punten[k] = b.punten[k] === v ? undefined : v; if (b.punten[k] === undefined) delete b.punten[k];
+    if (k === 'ext_schade' && b.punten[k] !== 'ja') { b.fotos.filter(function (f) { return f.soort === 'schade'; }).forEach(function (f) { fotoDel(f.id); }); b.fotos = b.fotos.filter(function (f) { return f.soort !== 'schade'; }); b.schade = { omschrijving: '', kruisen: [] }; }
+    if (k === 'voorruit' && (!b.punten[k] || b.punten[k] === 'ok')) { b.voorruit_zone = null; b.fotos.filter(function (f) { return f.soort === 'voorruit'; }).forEach(function (f) { fotoDel(f.id); }); b.fotos = b.fotos.filter(function (f) { return f.soort !== 'voorruit'; }); }
+    if (!b.tijd) b.tijd = L.tijdTekst(); sla(); teken();
+  }
+  else if (a === 'zone') { var b2 = busState(ui.plaat); leesVelden(); b2.voorruit_zone = el.getAttribute('data-v'); sla(); teken(); }
+  else if (a === 'inorde') { var b3 = busState(ui.plaat); leesVelden(); L.alleInOrde(b3, info(ui.plaat)); if (!b3.tijd) b3.tijd = L.tijdTekst(); sla(); var n = volgendeOpen(ui.plaat, 1); if (n) naarBus(n); else gaNaar('lijst'); }
+  else if (a === 'klaar') { var b4 = busState(ui.plaat); leesVelden(); L.alleInOrde(b4, info(ui.plaat)); sla(); var n2 = volgendeOpen(ui.plaat, 1); if (n2) naarBus(n2); else gaNaar('lijst'); }
+  else if (a === 'overslaan') { var b5 = busState(ui.plaat); b5.overgeslagen = !b5.overgeslagen; sla(); if (b5.overgeslagen) { var n3 = volgendeOpen(ui.plaat, 1); if (n3) naarBus(n3); else gaNaar('lijst'); } else teken(); }
+  else if (a === 'foto') kiesFoto(el.getAttribute('data-soort'));
+  else if (a === 'fotoweg') { var id = el.getAttribute('data-id'), b6 = busState(ui.plaat); leesVelden(); b6.fotos = b6.fotos.filter(function (f) { return f.id !== id; }); fotoDel(id); sla(); teken(); }
+  else if (a === 'kaart') { leesVelden(); gaNaar('kaart'); }
+  else if (a === 'kaartwis') { var bk = busState(ui.plaat); if (bk.schade.kruisen.length && !confirm('Alle kruisjes wissen?')) return; bk.schade.kruisen = []; sla(); teken(); }
+  else if (a === 'kaartklaar') gaNaar('bus');
+  else if (a === 'zoomplus') { ui.zoom = Math.min(600, ui.zoom + 100); teken(); }
+  else if (a === 'zoommin') { ui.zoom = Math.max(200, ui.zoom - 100); teken(); }
+  else if (a === 'volgorde') { volgorde(); gaNaar('volgorde'); }
+  else if (a === 'omhoog') verplaats(p, -1);
+  else if (a === 'omlaag') verplaats(p, 1);
+  else if (a === 'verberg') { var m = volgordes[instel.stelplaats]; m.volgorde = m.volgorde.filter(function (x) { return x !== p; }); if (m.verborgen.indexOf(p) < 0) m.verborgen.push(p); bewaar('insp_volgordes', volgordes); teken(); }
+  else if (a === 'toon') { var m2 = volgordes[instel.stelplaats]; m2.verborgen = m2.verborgen.filter(function (x) { return x !== p; }); m2.volgorde.push(p); bewaar('insp_volgordes', volgordes); teken(); }
+  else if (a === 'nieuwestel') {
+    var inp = document.getElementById('nieuwestel'), naam = (inp && inp.value || '').trim(); if (!naam) return;
+    if (stelplaatsNamen().indexOf(naam) >= 0) { toonFout('Die stelplaats bestaat al.'); return; }
+    var huidig = volgordes[instel.stelplaats]; volgordes[naam] = { volgorde: huidig.volgorde.slice(), verborgen: huidig.verborgen.slice() }; bewaar('insp_volgordes', volgordes);
+    instel.stelplaats = naam; bewaar('insp_instel', instel); if (state && !Object.keys(state.bussen).length) { state.stelplaats = naam; sla(); } teken();
+  }
+  else if (a === 'naarverstuur') { leesVelden(); ui.klaarBestand = null; gaNaar('verstuur'); }
+  else if (a === 'maakverslag') maakVerslag().catch(function (e) { toonFout('Verslag maken mislukt: ' + e.message); });
+  else if (a === 'deel') deel();
+  else if (a === 'nieuwedag') nieuweDag();
+});
+document.addEventListener('change', function (e) {
+  if (e.target && e.target.id === 'stelplaats') {
+    if (state && Object.keys(state.bussen).length && !state.verzonden && !confirm('Er is al een inspectie bezig. Van stelplaats wisselen start een nieuwe dag. Doorgaan?')) { teken(); return; }
+    instel.stelplaats = e.target.value; bewaar('insp_instel', instel); state = L.nieuweInspectie(instel.stelplaats); sla(); fotosWis().then(teken);
+  }
+});
+document.addEventListener('input', function (e) { if (e.target && (e.target.id === 'opm' || e.target.id === 'schadeoms')) leesVelden(); });
+document.addEventListener('click', function (e) {
+  var svg = e.target.closest ? e.target.closest('#kaartsvg') : null; if (!svg || ui.scherm !== 'kaart') return;
+  var inf = info(ui.plaat), pan = inf.gelede ? CFG.panelen.gel : CFG.panelen.std, pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+  var p = pt.matrixTransform(svg.getScreenCTM().inverse()), b = busState(ui.plaat);
+  b.schade.kruisen = L.schakelKruis(b.schade.kruisen, pan, p.x, p.y); sla();
+  var wrap = document.querySelector('.kaartwrap'), sl = wrap ? wrap.scrollLeft : 0; teken(); wrap = document.querySelector('.kaartwrap'); if (wrap) wrap.scrollLeft = sl;
+});
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () { /* offline werking niet beschikbaar */ });
+teken();
+})();
+</script>
+</body>
+</html>
