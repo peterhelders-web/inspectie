@@ -27,7 +27,8 @@ button.klein{min-height:44px;padding:6px 14px;font-size:16px}
 .c-niet{background:#E5E8EF;color:#374151;min-width:78px;text-align:center}.c-bezig{background:#FEF0C7;color:#B54708;min-width:78px;text-align:center}.c-ok{background:#D1FADF;color:#067647;min-width:78px;text-align:center}.c-afwijking{background:#FEE4E2;color:#B42318;min-width:78px;text-align:center}.c-overgeslagen{background:#E5E8EF;color:#374151;min-width:78px;text-align:center}
 .groep{font-weight:700;color:#1F2A44;margin:16px 0 6px;font-size:16px;text-transform:uppercase;letter-spacing:.04em}
 .punt{margin-bottom:10px}.punt .l{margin-bottom:5px;color:#374151}.opt{display:flex;gap:8px}.opt button{flex:1;font-weight:600}
-.opt button{background:#DDE1EA;border:2px solid transparent}.opt button.g{background:#17874C;color:#fff;border-color:#0E5E34}.opt button.r{background:#B42318;color:#fff;border-color:#7A1810}
+.opt button{background:#DDE1EA;border:2px solid transparent}.tkn{display:inline-block;margin:0 6px 6px 0;min-height:44px;padding:6px 12px;font-size:15px;font-weight:600;background:#DDE1EA;border:2px solid transparent;border-radius:10px}.tkn.r{background:#B42318;color:#fff;border-color:#7A1810}
+.opt button.g{background:#17874C;color:#fff;border-color:#0E5E34}.opt button.r{background:#B42318;color:#fff;border-color:#7A1810}
 textarea,input[type=text],select{width:100%;font:inherit;padding:10px;border:1px solid #C9CFDB;border-radius:10px;background:#fff}textarea{min-height:70px;resize:none}
 .thumbs{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.thumbs div{position:relative}.thumbs img{width:76px;height:76px;object-fit:cover;border-radius:8px;display:block}
 .thumbs button{position:absolute;right:-6px;top:-6px;min-height:28px;width:28px;padding:0;border-radius:14px;background:#C0392B;color:#fff}
@@ -171,6 +172,16 @@ function tekenBus() {
       h += '<div class="kaart"><div class="l"><b>Welke storing?</b></div><textarea id="estoringoms" placeholder="Foutmelding of wat er mis is (dicteerknopje kan)">' + esc(b.estoring_tekst || '') + '</textarea></div>';
     }
   });
+  if (CFG.techniek && CFG.techniek.length) {                                         /* versie 213: dezelfde voorvalsoorten als in het dagverslag en in Inspectie handmatig */
+    h += '<div class="groep">Technische afwijkingen</div><div class="mini" style="margin-bottom:6px">Tik aan wat van toepassing is; je beoordeelt het zelf in Busplanning (tabblad Inspectie).</div>';
+    var rub = '';
+    CFG.techniek.forEach(function (x) {
+      if (x.g !== rub) { rub = x.g; h += '<div class="l" style="margin:10px 0 4px;font-weight:700">' + esc(rub) + '</div>'; }
+      var aan = (b.techniek || []).indexOf(x.c) >= 0;
+      h += '<button class="tkn' + (aan ? ' r' : '') + '" data-a="tech" data-c="' + esc(x.c) + '">' + (aan ? '\u2713 ' : '') + esc(x.n) + '</button>';
+    });
+    h += '<div style="margin-top:8px">' + foto_knop('techniek') + thumbsVan(b, ['techniek']) + '</div>';
+  }
   h += '<div class="groep">Opmerking</div><textarea id="opm" placeholder="Opmerking (je kan het dicteerknopje van het toetsenbord gebruiken)">' + esc(b.opmerking) + '</textarea>';
   h += foto_knop('overig') + thumbsVan(b, ['overig']);
   h += '<div class="rij" style="margin-top:14px"><button class="klein" data-a="overslaan">' + (b.overgeslagen ? 'Overslaan ongedaan maken' : 'Bus niet aanwezig / overslaan') + '</button></div>';
@@ -263,7 +274,7 @@ function maakVerslag() {
   vol.forEach(function (pl) { var b = state.bussen[pl]; if (b) (b.fotos || []).forEach(function (f) { ids.push(f.id); }); });
   return Promise.all(ids.map(function (id) { return fotoGet(id); })).then(function (lijst) {
     var data = {}; lijst.forEach(function (f) { if (f) data[f.id] = f.data; });
-    var r = L.maakRapport(state, vol, info, data, { inspecteur: CFG.inspecteur || '' }), tekst = JSON.stringify(r);
+    var r = L.maakRapport(state, vol, info, data, { inspecteur: CFG.inspecteur || '', techniek: CFG.techniek || [] }), tekst = JSON.stringify(r);
     var d = new Date(), naam = 'inspectie_' + state.datum + '_' + ('0' + d.getHours()).slice(-2) + ('0' + d.getMinutes()).slice(-2) + '.json';
     ui.klaarRapport = r;
     ui.klaarBestand = new File([tekst], naam, { type: 'application/json' });
@@ -323,6 +334,7 @@ document.addEventListener('click', function (e) {
     if (k === 'voorruit' && (!b.punten[k] || b.punten[k] === 'ok')) { b.voorruit_zone = null; b.fotos.filter(function (f) { return f.soort === 'voorruit'; }).forEach(function (f) { fotoDel(f.id); }); b.fotos = b.fotos.filter(function (f) { return f.soort !== 'voorruit'; }); }
     if (!b.tijd) b.tijd = L.tijdTekst(); sla(); teken();
   }
+  else if (a === 'tech') { var bt = busState(ui.plaat); leesVelden(); L.techniekWissel(bt, el.getAttribute('data-c')); if (!bt.tijd) bt.tijd = L.tijdTekst(); sla(); teken(); }
   else if (a === 'zone') { var b2 = busState(ui.plaat); leesVelden(); b2.voorruit_zone = el.getAttribute('data-v'); sla(); teken(); }
   else if (a === 'inorde') { var b3 = busState(ui.plaat); leesVelden(); L.alleInOrde(b3, info(ui.plaat)); if (!b3.tijd) b3.tijd = L.tijdTekst(); sla(); var n = volgendeOpen(ui.plaat, 1); if (n) naarBus(n); else gaNaar('lijst'); }
   else if (a === 'klaar') { var b4 = busState(ui.plaat); leesVelden(); L.alleInOrde(b4, info(ui.plaat)); sla(); var n2 = volgendeOpen(ui.plaat, 1); if (n2) naarBus(n2); else gaNaar('lijst'); }
@@ -377,3 +389,4 @@ teken();
 <!-- patch 204 toegepast (versie 204) -->
 <!-- patch 209 toegepast (versie 209) -->
 <!-- patch 211 toegepast (versie 211) -->
+<!-- patch 213 toegepast (versie 213) -->

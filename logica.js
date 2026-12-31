@@ -25,21 +25,21 @@
     return PUNTEN.filter(function (p) { return !(p.alleenDiesel && bus && bus.elek) && !(p.alleenElek && !(bus && bus.elek)) && !(p.alleenGelede && !(bus && bus.gelede)); });
   }
   function nieuweBus(plaat) {
-    return { plaat: plaat, punten: {}, schade: { omschrijving: '', kruisen: [] }, voorruit_zone: null, opmerking: '', lading: '', estoring_tekst: '', fotos: [], tijd: null, overgeslagen: false };
+    return { plaat: plaat, punten: {}, schade: { omschrijving: '', kruisen: [] }, voorruit_zone: null, opmerking: '', lading: '', estoring_tekst: '', fotos: [], tijd: null, overgeslagen: false, techniek: [] };
   }
   function alleInOrde(b, bus) {
     puntenVoor(bus).forEach(function (p) { if (!b.punten[p.sleutel]) b.punten[p.sleutel] = p.ok; });
     b.overgeslagen = false;
   }
   function afwijkend(b, bus) {
-    return puntenVoor(bus).some(function (p) { return b.punten[p.sleutel] && b.punten[p.sleutel] !== p.ok; }) || !!(b.opmerking && b.opmerking.trim());
+    return puntenVoor(bus).some(function (p) { return b.punten[p.sleutel] && b.punten[p.sleutel] !== p.ok; }) || !!(b.opmerking && b.opmerking.trim()) || !!(b.techniek && b.techniek.length);          /* versie 213: voorvalsoorten */
   }
   /* niet | bezig | ok | afwijking | overgeslagen */
   function status(b, bus) {
     if (!b) return 'niet';
     if (b.overgeslagen) return 'overgeslagen';
     var ps = puntenVoor(bus), gezet = ps.filter(function (p) { return b.punten[p.sleutel]; }).length;
-    if (gezet === 0 && !(b.opmerking && b.opmerking.trim()) && !(b.lading && String(b.lading).trim())) return 'niet';
+    if (gezet === 0 && !(b.opmerking && b.opmerking.trim()) && !(b.lading && String(b.lading).trim()) && !(b.techniek && b.techniek.length)) return 'niet';
     if (gezet < ps.length) return 'bezig';
     return afwijkend(b, bus) ? 'afwijking' : 'ok';
   }
@@ -123,11 +123,25 @@
         lading: ladingWaarde(b, info), estoring_tekst: (punten.estoring === 'ja' ? String(b.estoring_tekst || '').trim() : ''),
         fotos: fl.map(function (f) { return { id: f.id, soort: f.soort }; })
       });
+      var tl = techniekLijst(b, opties.techniek);            /* versie 213: aangevinkte voorvalsoorten uit Technisch, Elektrisch en Schade */
+      if (tl.length) bussen[bussen.length - 1].techniek = tl;
     });
     return {
       schema: 'inspectie-1', id: state.id, datum: state.datum, gestart: state.gestart, klaar: (opties.nu || new Date()).toISOString(),
       inspecteur: opties.inspecteur || '', stelplaats: state.stelplaats, volgorde: volgorde.slice(), bussen: bussen, niet_gedaan: niet, fotos: fotos
     };
+  }
+  function techniekLijst(b, lijst) {            /* versie 213: [{code, naam, ernst}] van de aangevinkte soorten, in de volgorde van de lijst */
+    var gekozen = (b && b.techniek) || [], uit = [];
+    (lijst || []).forEach(function (x) { if (gekozen.indexOf(x.c) >= 0) uit.push({ code: x.c, naam: x.n, ernst: x.ernst || 'midden' }); });
+    gekozen.forEach(function (c) { if (!uit.some(function (u) { return u.code === c; })) uit.push({ code: c, naam: c, ernst: 'midden' }); });
+    return uit;
+  }
+  function techniekWissel(b, code) {
+    b.techniek = b.techniek || [];
+    var i = b.techniek.indexOf(code);
+    if (i >= 0) b.techniek.splice(i, 1); else b.techniek.push(code);
+    return i < 0;
   }
   function b64url(s) {                          // versie 204: UTF-8 -> base64url
     var b = (typeof Buffer !== 'undefined') ? Buffer.from(s, 'utf8').toString('base64') : btoa(unescape(encodeURIComponent(s)));
@@ -141,7 +155,7 @@
     var aan = (config && config.mail) || '';
     return { aan: aan, onderwerp: onderwerp, body: body, url: 'mailto:' + encodeURIComponent(aan) + '?subject=' + encodeURIComponent(onderwerp) + '&body=' + encodeURIComponent(body) };
   }
-  var API = { ladingWaarde: ladingWaarde, b64url: b64url, maakMail: maakMail, PUNTEN: PUNTEN, ZONES: ZONES, STRAAL: STRAAL, puntenVoor: puntenVoor, nieuweBus: nieuweBus, alleInOrde: alleInOrde, afwijkend: afwijkend, status: status, voortgang: voortgang,
+  var API = { techniekLijst: techniekLijst, techniekWissel: techniekWissel, ladingWaarde: ladingWaarde, b64url: b64url, maakMail: maakMail, PUNTEN: PUNTEN, ZONES: ZONES, STRAAL: STRAAL, puntenVoor: puntenVoor, nieuweBus: nieuweBus, alleInOrde: alleInOrde, afwijkend: afwijkend, status: status, voortgang: voortgang,
     paneelOp: paneelOp, positie: positie, schakelKruis: schakelKruis, vandaagISO: vandaagISO, tijdTekst: tijdTekst, datumNL: datumNL, uuid: uuid, nieuweInspectie: nieuweInspectie,
     voegVolgordeSamen: voegVolgordeSamen, maakRapport: maakRapport };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.InspectieLogica = API;
@@ -149,3 +163,4 @@
 // patch 204 toegepast (versie 204)
 /* patch 209 toegepast (versie 209) */
 /* patch 211 toegepast (versie 211) */
+/* patch 213 toegepast (versie 213) */
