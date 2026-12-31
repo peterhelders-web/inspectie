@@ -13,6 +13,8 @@
     { sleutel: 'lekkage', groep: 'Mechanisch', label: 'Lekkage', opties: [['geen', 'Geen'], ['ja', 'Lek']], ok: 'geen', alleenDiesel: true },
     { sleutel: 'band_vl', groep: 'Techniek', label: 'Band voor links', opties: [['ok', 'OK'], ['laag', 'Zacht'], ['beschadigd', 'Beschadigd']], ok: 'ok' },
     { sleutel: 'band_vr', groep: 'Techniek', label: 'Band voor rechts', opties: [['ok', 'OK'], ['laag', 'Zacht'], ['beschadigd', 'Beschadigd']], ok: 'ok' },
+    { sleutel: 'band_ml', groep: 'Techniek', label: 'Band midden links (gelede bus)', opties: [['ok', 'OK'], ['laag', 'Zacht'], ['beschadigd', 'Beschadigd']], ok: 'ok', alleenGelede: true },
+    { sleutel: 'band_mr', groep: 'Techniek', label: 'Band midden rechts (gelede bus)', opties: [['ok', 'OK'], ['laag', 'Zacht'], ['beschadigd', 'Beschadigd']], ok: 'ok', alleenGelede: true },
     { sleutel: 'band_al', groep: 'Techniek', label: 'Band achter links', opties: [['ok', 'OK'], ['laag', 'Zacht'], ['beschadigd', 'Beschadigd']], ok: 'ok' },
     { sleutel: 'band_ar', groep: 'Techniek', label: 'Band achter rechts', opties: [['ok', 'OK'], ['laag', 'Zacht'], ['beschadigd', 'Beschadigd']], ok: 'ok' },
     { sleutel: 'estoring', groep: 'Techniek', label: 'Elektronische storing', opties: [['geen', 'Geen'], ['ja', 'Storing']], ok: 'geen', alleenElek: true }
@@ -20,7 +22,7 @@
   var ZONES = [['links', 'Links (bestuurder)'], ['midden', 'Midden'], ['rechts', 'Rechts']];
 
   function puntenVoor(bus) {
-    return PUNTEN.filter(function (p) { return !(p.alleenDiesel && bus && bus.elek) && !(p.alleenElek && !(bus && bus.elek)); });
+    return PUNTEN.filter(function (p) { return !(p.alleenDiesel && bus && bus.elek) && !(p.alleenElek && !(bus && bus.elek)) && !(p.alleenGelede && !(bus && bus.gelede)); });
   }
   function nieuweBus(plaat) {
     return { plaat: plaat, punten: {}, schade: { omschrijving: '', kruisen: [] }, voorruit_zone: null, opmerking: '', lading: '', estoring_tekst: '', fotos: [], tijd: null, overgeslagen: false };
@@ -146,3 +148,4 @@
 })(typeof window !== 'undefined' ? window : globalThis);
 // patch 204 toegepast (versie 204)
 /* patch 209 toegepast (versie 209) */
+/* patch 211 toegepast (versie 211) */

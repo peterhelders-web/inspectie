@@ -251,7 +251,7 @@ function leesVelden() {
   if (!b) return;
   var o = document.getElementById('opm'); if (o) b.opmerking = o.value;
   var sc = document.getElementById('schadeoms'); if (sc) b.schade.omschrijving = sc.value;
-  var la = document.getElementById('lading'); if (la) b.lading = String(la.value).replace(/[^0-9]/g, '').slice(0, 3);
+  var la = document.getElementById('lading'); if (la) { b.lading = String(la.value).replace(/[^0-9]/g, '').slice(0, 3); if (parseInt(b.lading, 10) > 100) { b.lading = '100'; la.value = '100'; } }          /* versie 211: een batterij is nooit meer dan 100 % */
   var es = document.getElementById('estoringoms'); if (es) b.estoring_tekst = es.value;
   sla();
 }
@@ -376,3 +376,4 @@ teken();
 </html>
 <!-- patch 204 toegepast (versie 204) -->
 <!-- patch 209 toegepast (versie 209) -->
+<!-- patch 211 toegepast (versie 211) -->
