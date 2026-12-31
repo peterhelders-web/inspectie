@@ -148,6 +148,7 @@ function tekenBus() {
   var groep = '';
   L.puntenVoor(inf).forEach(function (p) {
     if (p.groep !== groep) { groep = p.groep; h += '<div class="groep">' + esc(groep) + '</div>'; }
+    if (p.sleutel === 'band_vl' && inf.elek) h += '<div class="punt"><div class="l">Lading batterij (%)</div><input type="text" inputmode="numeric" id="lading" maxlength="3" placeholder="bv. 85" value="' + esc(b.lading || '') + '"></div>';
     h += '<div class="punt"><div class="l">' + esc(p.label) + '</div><div class="opt">';
     p.opties.forEach(function (o) {
       var gekozen = b.punten[p.sleutel] === o[0], kl = gekozen ? (o[0] === p.ok ? 'g' : 'r') : '';
@@ -165,6 +166,9 @@ function tekenBus() {
       h += '<div class="kaart"><div class="l"><b>Waar in de voorruit?</b></div><div class="opt">';
       L.ZONES.forEach(function (z) { h += '<button class="' + (b.voorruit_zone === z[0] ? 'r' : '') + '" data-a="zone" data-v="' + z[0] + '">' + esc(z[1]) + '</button>'; });
       h += '</div>' + foto_knop('voorruit') + thumbsVan(b, ['voorruit']) + '</div>';
+    }
+    if (p.sleutel === 'estoring' && b.punten.estoring === 'ja') {
+      h += '<div class="kaart"><div class="l"><b>Welke storing?</b></div><textarea id="estoringoms" placeholder="Foutmelding of wat er mis is (dicteerknopje kan)">' + esc(b.estoring_tekst || '') + '</textarea></div>';
     }
   });
   h += '<div class="groep">Opmerking</div><textarea id="opm" placeholder="Opmerking (je kan het dicteerknopje van het toetsenbord gebruiken)">' + esc(b.opmerking) + '</textarea>';
@@ -247,6 +251,8 @@ function leesVelden() {
   if (!b) return;
   var o = document.getElementById('opm'); if (o) b.opmerking = o.value;
   var sc = document.getElementById('schadeoms'); if (sc) b.schade.omschrijving = sc.value;
+  var la = document.getElementById('lading'); if (la) b.lading = String(la.value).replace(/[^0-9]/g, '').slice(0, 3);
+  var es = document.getElementById('estoringoms'); if (es) b.estoring_tekst = es.value;
   sla();
 }
 function naarBus(pl) { leesVelden(); if (!pl) return; var b = busState(pl); if (!b.tijd) b.tijd = L.tijdTekst(); sla(); gaNaar('bus', pl); }
@@ -313,6 +319,7 @@ document.addEventListener('click', function (e) {
   else if (a === 'punt') {
     var b = busState(ui.plaat), k = el.getAttribute('data-k'), v = el.getAttribute('data-v'); leesVelden(); b.punten[k] = b.punten[k] === v ? undefined : v; if (b.punten[k] === undefined) delete b.punten[k];
     if (k === 'ext_schade' && b.punten[k] !== 'ja') { b.fotos.filter(function (f) { return f.soort === 'schade'; }).forEach(function (f) { fotoDel(f.id); }); b.fotos = b.fotos.filter(function (f) { return f.soort !== 'schade'; }); b.schade = { omschrijving: '', kruisen: [] }; }
+    if (k === 'estoring' && b.punten[k] !== 'ja') b.estoring_tekst = '';
     if (k === 'voorruit' && (!b.punten[k] || b.punten[k] === 'ok')) { b.voorruit_zone = null; b.fotos.filter(function (f) { return f.soort === 'voorruit'; }).forEach(function (f) { fotoDel(f.id); }); b.fotos = b.fotos.filter(function (f) { return f.soort !== 'voorruit'; }); }
     if (!b.tijd) b.tijd = L.tijdTekst(); sla(); teken();
   }
@@ -352,7 +359,7 @@ document.addEventListener('change', function (e) {
     instel.stelplaats = e.target.value; bewaar('insp_instel', instel); state = L.nieuweInspectie(instel.stelplaats); sla(); fotosWis().then(teken);
   }
 });
-document.addEventListener('input', function (e) { if (e.target && (e.target.id === 'opm' || e.target.id === 'schadeoms')) leesVelden(); });
+document.addEventListener('input', function (e) { if (e.target && (e.target.id === 'opm' || e.target.id === 'schadeoms' || e.target.id === 'lading' || e.target.id === 'estoringoms')) leesVelden(); });
 document.addEventListener('click', function (e) {
   var svg = e.target.closest ? e.target.closest('#kaartsvg') : null; if (!svg || ui.scherm !== 'kaart') return;
   var inf = info(ui.plaat), pan = inf.gelede ? CFG.panelen.gel : CFG.panelen.std, pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
@@ -368,3 +375,4 @@ teken();
 </body>
 </html>
 <!-- patch 204 toegepast (versie 204) -->
+<!-- patch 209 toegepast (versie 209) -->

@@ -10,15 +10,20 @@
     { sleutel: 'int_afval', groep: 'Interieur', label: 'Afval achtergebleven', opties: [['geen', 'Geen'], ['ja', 'Afval']], ok: 'geen' },
     { sleutel: 'olie', groep: 'Mechanisch', label: 'Olie', opties: [['ok', 'OK'], ['laag', 'Laag']], ok: 'ok', alleenDiesel: true },
     { sleutel: 'koelwater', groep: 'Mechanisch', label: 'Koelwater', opties: [['ok', 'OK'], ['laag', 'Laag']], ok: 'ok' },
-    { sleutel: 'lekkage', groep: 'Mechanisch', label: 'Lekkage', opties: [['geen', 'Geen'], ['ja', 'Lek']], ok: 'geen', alleenDiesel: true }
+    { sleutel: 'lekkage', groep: 'Mechanisch', label: 'Lekkage', opties: [['geen', 'Geen'], ['ja', 'Lek']], ok: 'geen', alleenDiesel: true },
+    { sleutel: 'band_vl', groep: 'Techniek', label: 'Band voor links', opties: [['ok', 'OK'], ['laag', 'Zacht'], ['beschadigd', 'Beschadigd']], ok: 'ok' },
+    { sleutel: 'band_vr', groep: 'Techniek', label: 'Band voor rechts', opties: [['ok', 'OK'], ['laag', 'Zacht'], ['beschadigd', 'Beschadigd']], ok: 'ok' },
+    { sleutel: 'band_al', groep: 'Techniek', label: 'Band achter links', opties: [['ok', 'OK'], ['laag', 'Zacht'], ['beschadigd', 'Beschadigd']], ok: 'ok' },
+    { sleutel: 'band_ar', groep: 'Techniek', label: 'Band achter rechts', opties: [['ok', 'OK'], ['laag', 'Zacht'], ['beschadigd', 'Beschadigd']], ok: 'ok' },
+    { sleutel: 'estoring', groep: 'Techniek', label: 'Elektronische storing', opties: [['geen', 'Geen'], ['ja', 'Storing']], ok: 'geen', alleenElek: true }
   ];
   var ZONES = [['links', 'Links (bestuurder)'], ['midden', 'Midden'], ['rechts', 'Rechts']];
 
   function puntenVoor(bus) {
-    return PUNTEN.filter(function (p) { return !(p.alleenDiesel && bus && bus.elek); });
+    return PUNTEN.filter(function (p) { return !(p.alleenDiesel && bus && bus.elek) && !(p.alleenElek && !(bus && bus.elek)); });
   }
   function nieuweBus(plaat) {
-    return { plaat: plaat, punten: {}, schade: { omschrijving: '', kruisen: [] }, voorruit_zone: null, opmerking: '', fotos: [], tijd: null, overgeslagen: false };
+    return { plaat: plaat, punten: {}, schade: { omschrijving: '', kruisen: [] }, voorruit_zone: null, opmerking: '', lading: '', estoring_tekst: '', fotos: [], tijd: null, overgeslagen: false };
   }
   function alleInOrde(b, bus) {
     puntenVoor(bus).forEach(function (p) { if (!b.punten[p.sleutel]) b.punten[p.sleutel] = p.ok; });
@@ -32,7 +37,7 @@
     if (!b) return 'niet';
     if (b.overgeslagen) return 'overgeslagen';
     var ps = puntenVoor(bus), gezet = ps.filter(function (p) { return b.punten[p.sleutel]; }).length;
-    if (gezet === 0 && !(b.opmerking && b.opmerking.trim())) return 'niet';
+    if (gezet === 0 && !(b.opmerking && b.opmerking.trim()) && !(b.lading && String(b.lading).trim())) return 'niet';
     if (gezet < ps.length) return 'bezig';
     return afwijkend(b, bus) ? 'afwijking' : 'ok';
   }
@@ -43,6 +48,11 @@
       if (s === 'ok') klaar++; else if (s === 'afwijking') { klaar++; afw++; } else if (s === 'overgeslagen') over++;
     });
     return { klaar: klaar, afwijking: afw, overgeslagen: over, totaal: bussenInVolgorde.length };
+  }
+  function ladingWaarde(b, info) {              /* versie 209: lading in % (0-100), alleen e-bussen; anders null */
+    if (!info || !info.elek) return null;
+    var n = parseInt(String(b.lading == null ? '' : b.lading).replace(/[^0-9]/g, ''), 10);
+    return (n >= 0 && n <= 100) ? n : null;
   }
   function paneelOp(panelen, x, y) {
     for (var i = 0; i < panelen.length; i++) {
@@ -108,6 +118,7 @@
         plaat: pl, status: s, tijd: b.tijd || null, punten: punten,
         schade: { omschrijving: (b.schade && b.schade.omschrijving || '').trim(), kruisen: (b.schade && b.schade.kruisen) || [] },
         voorruit_zone: b.voorruit_zone || null, opmerking: (b.opmerking || '').trim(),
+        lading: ladingWaarde(b, info), estoring_tekst: (punten.estoring === 'ja' ? String(b.estoring_tekst || '').trim() : ''),
         fotos: fl.map(function (f) { return { id: f.id, soort: f.soort }; })
       });
     });
@@ -128,9 +139,10 @@
     var aan = (config && config.mail) || '';
     return { aan: aan, onderwerp: onderwerp, body: body, url: 'mailto:' + encodeURIComponent(aan) + '?subject=' + encodeURIComponent(onderwerp) + '&body=' + encodeURIComponent(body) };
   }
-  var API = { b64url: b64url, maakMail: maakMail, PUNTEN: PUNTEN, ZONES: ZONES, STRAAL: STRAAL, puntenVoor: puntenVoor, nieuweBus: nieuweBus, alleInOrde: alleInOrde, afwijkend: afwijkend, status: status, voortgang: voortgang,
+  var API = { ladingWaarde: ladingWaarde, b64url: b64url, maakMail: maakMail, PUNTEN: PUNTEN, ZONES: ZONES, STRAAL: STRAAL, puntenVoor: puntenVoor, nieuweBus: nieuweBus, alleInOrde: alleInOrde, afwijkend: afwijkend, status: status, voortgang: voortgang,
     paneelOp: paneelOp, positie: positie, schakelKruis: schakelKruis, vandaagISO: vandaagISO, tijdTekst: tijdTekst, datumNL: datumNL, uuid: uuid, nieuweInspectie: nieuweInspectie,
     voegVolgordeSamen: voegVolgordeSamen, maakRapport: maakRapport };
   if (typeof module !== 'undefined' && module.exports) module.exports = API; else root.InspectieLogica = API;
 })(typeof window !== 'undefined' ? window : globalThis);
 // patch 204 toegepast (versie 204)
+/* patch 209 toegepast (versie 209) */

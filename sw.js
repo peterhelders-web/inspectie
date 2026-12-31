@@ -1,5 +1,5 @@
 /* Offline werking: eerst het netwerk (nieuwste versie), anders wat in het geheugen staat. */
-var NAAM = 'inspectie-v2';
+var NAAM = 'inspectie-v3';
 var BESTANDEN = ['./', 'index.html', 'logica.js', 'config.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 self.addEventListener('install', function (e) {
   e.waitUntil(caches.open(NAAM).then(function (c) { return c.addAll(BESTANDEN); }).then(function () { return self.skipWaiting(); }));
@@ -16,3 +16,4 @@ self.addEventListener('fetch', function (e) {
   }).catch(function () { return caches.match(e.request, { ignoreSearch: true }).then(function (m) { return m || caches.match('index.html'); }); }));
 });
 // patch 204 toegepast (versie 204)
+/* patch 209 toegepast (versie 209) */
